@@ -1,0 +1,13 @@
+name: Docker Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
+      - run: docker compose run --rm --no-deps -v "${PWD}:/project" -w /project/backend backend python -m pytest -q
