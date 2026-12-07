@@ -19,7 +19,11 @@ export class App {
   private api = inject(PredictionService);
 
   constructor() {
-    for (const field of this.fields) this.values[field.name] = null;
+    // Test 1 values, in the same order as the form fields
+    const defaults = [0.191, 0.922, 0.746, 3.34, 2458894, 19.7, 0.34, 0.35, 0.0003];
+    this.fields.forEach((field, index) => {
+      this.values[field.name] = defaults[index] ?? null;
+    });
   }
 
   submit() {
