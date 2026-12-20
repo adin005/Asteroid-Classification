@@ -1,0 +1,10 @@
+# Portable Ansible control node (useful on Windows/macOS). On the EC2 host you
+# can instead install ansible-core directly - see ansible/README.md.
+FROM python:3.12-slim
+COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
+RUN pip install --no-cache-dir "ansible-core>=2.17,<2.20" \
+    && ansible-galaxy collection install community.docker
+WORKDIR /ansible
+ENTRYPOINT ["ansible-playbook"]
+ENV ANSIBLE_CONFIG=/ansible/ansible.cfg
+CMD ["-i", "inventory.ini", "install_monitoring.yml"]

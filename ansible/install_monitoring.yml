@@ -1,0 +1,76 @@
+---
+# Installs and verifies the same diagnostic toolset (htop, curl, net-tools)
+# in every running application container, in one execution.
+#
+# Idempotent: each container is probed first, the package manager is only
+# invoked when something is missing, and only that task reports "changed".
+# A second run reports changed=0.
+#
+# Works without Python inside the containers (raw module), across
+# Debian-based (php:8.4-apache, python:3.12-slim) and Alpine (nginx) images.
+
+- name: Standardise monitoring tools across all application containers
+  hosts: app_containers
+  gather_facts: false
+  vars:
+    monitoring_binaries: [htop, curl, netstat]
+    apt_packages: "htop curl net-tools"
+    apk_packages: "htop curl net-tools"
+
+  tasks:
+    - name: Detect the container's package manager
+      ansible.builtin.raw: |
+        if command -v apk >/dev/null 2>&1; then echo apk;
+        elif command -v apt-get >/dev/null 2>&1; then echo apt;
+        else echo unknown; fi
+      register: pkg_mgr
+      changed_when: false
+
+    - name: Fail on unsupported base images
+      ansible.builtin.assert:
+        that: pkg_mgr.stdout | trim in ['apk', 'apt']
+        fail_msg: "Unsupported image on {{ inventory_hostname }}"
+        quiet: true
+
+    - name: Check which monitoring tools are already present
+      ansible.builtin.raw: |
+        missing=""
+        for b in {{ monitoring_binaries | join(' ') }}; do
+          command -v "$b" >/dev/null 2>&1 || missing="$missing $b"
+        done
+        echo "MISSING:${missing}"
+      register: probe
+      changed_when: false
+
+    - name: Install monitoring tools (apt)
+      ansible.builtin.raw: |
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq && apt-get install -y -qq --no-install-recommends {{ apt_packages }} >/dev/null
+        rm -rf /var/lib/apt/lists/*
+      when:
+        - pkg_mgr.stdout | trim == 'apt'
+        - probe.stdout | trim != 'MISSING:'
+      changed_when: true
+
+    - name: Install monitoring tools (apk)
+      ansible.builtin.raw: apk add --no-cache -q {{ apk_packages }}
+      when:
+        - pkg_mgr.stdout | trim == 'apk'
+        - probe.stdout | trim != 'MISSING:'
+      changed_when: true
+
+    - name: Verify every tool runs
+      ansible.builtin.raw: |
+        set -e
+        htop --version | head -n1
+        curl --version | head -n1
+        netstat --version 2>&1 | head -n1 || true
+        command -v netstat
+      register: verify
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg:
+          - "container: {{ inventory_hostname }} ({{ pkg_mgr.stdout | trim }})"
+          - "{{ verify.stdout_lines | select | list }}"
