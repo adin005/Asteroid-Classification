@@ -1,0 +1,86 @@
+# Pipeline 1 - Independent PHP backend CI (runs ONLY when backend-php/ changes)
+name: backend-ci
+
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+    paths: ['backend-php/**', '.github/workflows/backend-ci.yml']
+  pull_request:
+    branches: [main, develop]
+    paths: ['backend-php/**', '.github/workflows/backend-ci.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend-php
+
+jobs:
+  php:
+    name: PHP 8.4 - lint, PHPStan, PHPUnit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, curl, mbstring
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate composer.json / composer.lock
+        run: composer validate --strict
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('backend-php/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Syntax check (php -l)
+        run: find public src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Static analysis (PHPStan level 8)
+        run: vendor/bin/phpstan analyse --no-progress --error-format=github
+
+      - name: PHPUnit
+        run: |
+          mkdir -p build
+          vendor/bin/phpunit --log-junit build/junit.xml --testdox
+
+      - name: Package build artifact (production vendor)
+        run: |
+          composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+          tar -czf build/backend-php-${{ github.sha }}.tar.gz composer.json composer.lock public src vendor docker Dockerfile
+
+      - name: Archive artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-php-build
+          path: |
+            backend-php/build/junit.xml
+            backend-php/build/backend-php-*.tar.gz
+          retention-days: 14
+
+  docker:
+    name: Docker image builds
+    needs: php
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend-php image
+        working-directory: .
+        run: docker build -t adin005/asteroid-backend-php:ci-${{ github.sha }} backend-php
