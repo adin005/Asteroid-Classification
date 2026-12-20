@@ -1,7 +1,10 @@
+# Static preview of the Angular UI on GitHub Pages (from the earlier lab).
+# The live full-stack deployment is AWS EC2 (see integration-e2e.yml).
 name: Deploy Angular to GitHub Pages
 on:
   push:
     branches: [main]
+    paths: ['frontend/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read

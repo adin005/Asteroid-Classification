@@ -1,4 +1,10 @@
-node_modules
-dist
-.angular
+node_modules/
+dist/
+.angular/
+coverage/
+.vscode/
 .git
+.env
+.env.*
+*.log
+Dockerfile

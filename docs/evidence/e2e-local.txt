@@ -1,0 +1,24 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.6, pytest-9.1.1, pluggy-1.7.0 -- C:\Users\nidas\Documents\asteroid_app\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\nidas\Documents\asteroid_app
+collecting ... collected 16 items
+
+tests/e2e/test_e2e.py::test_frontend_serves_angular_app PASSED           [  6%]
+tests/e2e/test_e2e.py::test_frontend_runtime_config_and_spa_fallback PASSED [ 12%]
+tests/e2e/test_e2e.py::test_health_through_nginx_reports_all_tiers PASSED [ 18%]
+tests/e2e/test_e2e.py::test_cors_preflight_on_php_api PASSED             [ 25%]
+tests/e2e/test_e2e.py::test_cors_rejects_unknown_origin PASSED           [ 31%]
+tests/e2e/test_e2e.py::test_register_login_me PASSED                     [ 37%]
+tests/e2e/test_e2e.py::test_wrong_password_rejected PASSED               [ 43%]
+tests/e2e/test_e2e.py::test_catalog_listing_and_detail PASSED            [ 50%]
+tests/e2e/test_e2e.py::test_catalog_filters PASSED                       [ 56%]
+tests/e2e/test_e2e.py::test_label_stability_monte_carlo_for_a_fragile_object PASSED [ 62%]
+tests/e2e/test_e2e.py::test_prediction_requires_login PASSED             [ 68%]
+tests/e2e/test_e2e.py::test_hazardous_asteroid_is_never_called_safe PASSED [ 75%]
+tests/e2e/test_e2e.py::test_safe_main_belt_asteroid PASSED               [ 81%]
+tests/e2e/test_e2e.py::test_leakage_free_model_is_served PASSED          [ 87%]
+tests/e2e/test_e2e.py::test_invalid_input_is_rejected_by_php_before_the_model PASSED [ 93%]
+tests/e2e/test_e2e.py::test_results_are_persisted_and_private PASSED     [100%]
+
+============================= 16 passed in 1.61s ==============================

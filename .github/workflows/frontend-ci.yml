@@ -1,0 +1,67 @@
+# Pipeline 2 - Independent Angular frontend CI (runs ONLY when frontend/ changes)
+name: frontend-ci
+
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+    paths: ['frontend/**', '.github/workflows/frontend-ci.yml']
+  pull_request:
+    branches: [main, develop]
+    paths: ['frontend/**', '.github/workflows/frontend-ci.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  angular:
+    name: Node 22 - ESLint, typecheck, unit tests, production build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint (ESLint + angular-eslint, templates incl. a11y)
+        run: npm run lint
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Unit tests (Vitest via Angular unit-test builder)
+        run: npm test
+
+      - name: Production build
+        run: npx ng build --configuration production
+
+      - name: Archive production bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: angular-dist
+          path: frontend/dist/frontend/browser
+          retention-days: 14
+
+  docker:
+    name: Docker image build
+    needs: angular
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build frontend image
+        working-directory: .
+        run: docker build -t adin005/asteroid-frontend:ci-${{ github.sha }} frontend

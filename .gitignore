@@ -1,45 +1,52 @@
-
 # Python
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ipynb_checkpoints/
+
+# Secrets / local env (the documented template is tracked)
 .env
 .env.*
+!.env.example
 
-# Angular
-frontend/node_modules/
+# Node / Angular
+node_modules/
 frontend/dist/
 frontend/.angular/
+coverage/
+
+# PHP
+backend-php/vendor/
+backend-php/.phpunit.cache/
+backend-php/data/*.sqlite
+
+# Research artefacts that are too large / regenerated
+dataset.csv
+results/*.pkl
+results/*.pt
+
+# LaTeX build files
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.bbl
+paper/*.blg
+paper/*.synctex.gz
+paper/*.fls
+paper/*.fdb_latexmk
+
+# Ansible
+ansible/*.retry
+ansible/logs/*.tmp
 
 # OS / editor
 .DS_Store
 Thumbs.db
 *.log
-=======
-# Python virtual environment
-venv/
-
-# Large dataset
-dataset.csv
-
-# Python cache
-__pycache__/
-*.py[cod]
-
-# Jupyter temporary files
-.ipynb_checkpoints/
-
-# Saved model files
-results/*.pkl
-results/*.pt
-
-# Local environment / secrets
-.env
-
-# Editor files
 .vscode/
-
-# OS files
-.DS_Store
-Thumbs.db
+!frontend/.vscode/
+results/novelty/cache/
+paper/build.txt
+paper/main.pdf
