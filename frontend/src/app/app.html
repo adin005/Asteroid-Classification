@@ -1,38 +1,24 @@
+<header class="topbar">
+  <div class="brand">
+    <strong>PHA Label-Stability Lab</strong>
+    <span class="muted">Nida Sakina · 232040</span>
+  </div>
+  <nav>
+    <a routerLink="/catalog" routerLinkActive="active">Catalogue</a>
+    <a routerLink="/predict" routerLinkActive="active">Triage</a>
+    @if (auth.isLoggedIn()) {
+      <a routerLink="/history" routerLinkActive="active">History</a>
+      <span class="who">{{ auth.user()?.name }}</span>
+      <button type="button" class="link" (click)="logout()">Sign out</button>
+    } @else {
+      <a routerLink="/login" routerLinkActive="active">Sign in</a>
+    }
+    <span class="dot" [class]="'dot ' + apiStatus()" [title]="'API: ' + apiStatus()" data-testid="api-status">API {{ apiStatus() }}</span>
+  </nav>
+</header>
 <main class="shell">
-  <header>
-    <h1>Hazardous Asteroid Classifier Nida 232040</h1>
-    <p>Teaching prototype: Random Forest trained on the NASA JPL asteroid dataset</p>
-  </header>
-    @if (deployedStatic) {
-    <aside class="notice">Static GitHub Pages demonstration only.
-      Predictions require Flask and Angular running locally.</aside>
-  }
-
-  <form (ngSubmit)="submit()">
-    <h2>Orbital and physical features ({{ fields.length }})</h2>
-    <div class="grid">
-      @for (field of fields; track field.name) {
-        <label>{{ field.label }}
-          <input type="number" step="any" [name]="field.name"
-                 [(ngModel)]="values[field.name]" />
-        </label>
-      }
-    </div>
-    <button type="submit" [disabled]="loading() || deployedStatic">
-      {{ loading() ? 'Predicting...' : 'Run prediction' }}
-    </button>
-  </form>
-
-  @if (error()) {
-    <p class="error" role="alert">{{ error() }}</p>
-  }
-
-  @if (result(); as r) {
-    <section class="result">
-      <h2>Prediction result</h2>
-      <p><strong>{{ r.label }}</strong></p>
-      <p>Hazardous probability: {{ (r.hazardous_probability * 100).toFixed(1) }}%</p>
-      <p>{{ r.disclaimer }}</p>
-    </section>
-  }
+  <router-outlet />
 </main>
+<footer class="foot muted">
+  Research/teaching prototype. Base paper: Boukar (2025), arXiv:2504.18605. Novelty: orbit-uncertainty label stability + conformal triage.
+</footer>
