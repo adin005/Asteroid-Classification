@@ -1,0 +1,14 @@
+# research environment (base-paper reproduction + novelty experiment)
+numpy
+pandas
+scipy
+joblib
+matplotlib
+seaborn
+tqdm
+rich
+scikit-learn==1.9.1     # must match ml-service so exported bundles load
+imbalanced-learn
+xgboost
+torch                   # base-paper GNN only
+torch_geometric         # base-paper GNN only
