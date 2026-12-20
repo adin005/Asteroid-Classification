@@ -1,0 +1,5 @@
+sigma_H,fragile_total,fragile_among_catalog_PHA,fragile_among_catalog_nonPHA,PHA_with_p_lt_0.5,nonPHA_with_p_ge_0.5,expected_PHA_count
+0.0,1155,23,1132,26,37,2258.98828125
+0.1,1375,139,1236,44,19,2224.83984375
+0.3,1880,362,1518,46,24,2238.78515625
+0.5,2368,579,1789,53,22,2255.6875
