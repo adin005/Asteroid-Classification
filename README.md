@@ -196,7 +196,7 @@ bash deploy/aws/verify-live.sh <EC2-PUBLIC-IP>   # UI, PHP API, catalogue, regis
 |---|---|
 | Instance | `t3.micro` (2 vCPU, 1 GiB + 2 GiB swap), Ubuntu Server 24.04 LTS, `ap-southeast-2` (Sydney), 20 GB gp3, IMDSv2 required |
 | Public URL | http://13.236.162.219/ (health: http://13.236.162.219/api/health) |
-| `/api/health` median latency | 0.62 s round trip (11 requests, client in Pakistan → Sydney) |
+| `/api/health` median latency | 0.62 s round trip (median of 11 requests from a remote client) |
 | Screenshots | `docs/screenshots/ec2-instance.png`, `ec2-security-group.png`, `live-ui.png` |
 
 ### Ansible
