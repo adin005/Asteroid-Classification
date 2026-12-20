@@ -29,3 +29,6 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/ansible:/a
 
 Captured output: [`logs/run1.txt`](logs/run1.txt) (first run) and
 [`logs/run2.txt`](logs/run2.txt) (idempotent re-run).
+
+> Containers are disposable: tools installed by the playbook disappear when a container is recreated
+> (`docker compose up --force-recreate`, a new deployment). Re-run the playbook after each deployment.

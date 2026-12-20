@@ -7,7 +7,7 @@ so it isn't committed. Download it and pass `--data` to the scripts.
 
 | File | Rows | What it is |
 |---|---|---|
-| `asteroids_sample.csv` | ~22k | Every catalogued PHA, every *fragile* label, and a ~20k random background. Includes the computed novelty columns. |
+| `asteroids_sample.csv` | 23,289 | Every catalogued PHA, every *fragile* label, and a ~20k random background. Includes the computed novelty columns. |
 | `catalog_seed.csv` | 500 | Seeds the PHP catalogue (fragile, stable PHA, near-Earth and main-belt objects). |
 | `sample_inputs.csv` | 1 | The example hazardous asteroid used in tests. |
 | `prepare_dataset.py` | | Cleaning steps and a PHA-rule consistency check. |

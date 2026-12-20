@@ -7,7 +7,7 @@ export interface Feature {
   max?: number;
 }
 
-/** The 9 features used by the base paper (Boukar 2025). */
+/** The 9 features used by the base paper (arXiv:2504.18605). */
 export const FEATURES: Feature[] = [
   { name: 'e', label: 'Eccentricity (e)', required: true, min: 0, max: 0.9999 },
   { name: 'a', label: 'Semi-major axis (a, AU)', required: true, min: 0 },

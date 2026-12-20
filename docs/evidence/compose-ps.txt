@@ -1,0 +1,17 @@
+$ docker compose ps
+NAME                   IMAGE                                COMMAND                  SERVICE       CREATED          STATUS                    PORTS
+asteroid-backend-php   adin005/asteroid-backend-php:1.0.0   "docker-php-entrypoi…"   backend-php   53 seconds ago   Up 36 seconds (healthy)   0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
+asteroid-frontend      adin005/asteroid-frontend:1.0.0      "/docker-entrypoint.…"   frontend      52 seconds ago   Up 20 seconds (healthy)   0.0.0.0:8088->80/tcp, [::]:8088->80/tcp
+asteroid-ml-service    adin005/asteroid-ml-service:1.0.0    "gunicorn --bind 0.0…"   ml-service    54 seconds ago   Up 51 seconds (healthy)   5000/tcp
+
+$ docker images (semantic tags)
+REPOSITORY                     TAG            SIZE
+adin005/asteroid-frontend      1.0.0          93.4MB
+adin005/asteroid-frontend      latest         93.4MB
+adin005/asteroid-ml-service    1.0.0          569MB
+adin005/asteroid-ml-service    latest         569MB
+adin005/asteroid-backend-php   1.0.0          722MB
+adin005/asteroid-backend-php   latest         722MB
+
+$ curl -s http://localhost:8088/api/health
+{"status":"ok","service":"backend-php","version":"1.0.0","php":"8.4.29","database":"ok","catalog_size":500,"ml_service":"ok"}
