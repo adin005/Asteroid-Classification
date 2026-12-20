@@ -1,0 +1,16 @@
+{
+  "moid_validation": {
+    "n_validated": 30051,
+    "median_abs_err_AU": 0.00013062260002771886,
+    "p95_abs_err_AU": 0.0011856449817392312,
+    "median_abs_err_AU_moid_lt_0.2": 8.544575135783009e-05,
+    "label_agreement_ours_vs_catalog_moid": 0.9990092298065391
+  },
+  "n_rows": 932337,
+  "n_pha": 2066,
+  "catalog_rule_disagreements": 56,
+  "fragile_total_sigmaH0.3": 1880,
+  "fragile_orbit_only": 1394,
+  "samples_per_orbit": 256,
+  "seeds": 5
+}

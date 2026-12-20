@@ -1,0 +1,260 @@
+% =============================================================================
+% Journal manuscript - target: IEEE Access
+% Compiles with the standard IEEEtran class (journal mode) so it builds anywhere.
+% For submission: open the official "IEEE Access LaTeX template" on Overleaf,
+% replace its body with this file's body, and keep refs.bib + figures/ (see README).
+% =============================================================================
+\documentclass[journal]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{siunitx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\sisetup{group-separator={,},group-minimum-digits=4}
+
+\begin{document}
+
+\title{Fragile Labels, Guaranteed Recall: Orbit-Uncertainty Label Stability and Conformal Triage for Potentially Hazardous Asteroid Classification, Deployed as a Reproducible Multi-Service System}
+
+\author{Nida~Sakina%
+\thanks{N. Sakina is with the Department of Creative Technologies, BS Software Engineering (Semester VII, Batch Fall 2023), Roll No.\ 232040 (e-mail: see repository).}%
+\thanks{Code, data sample, pipelines and this manuscript: \url{https://github.com/adin005/Asteroid-Classification}.}}
+
+\markboth{IEEE Access (manuscript prepared for submission)}{Sakina: Orbit-Uncertainty Label Stability and Conformal Triage for PHA Classification}
+
+\maketitle
+
+\begin{abstract}
+Machine-learning studies of potentially hazardous asteroids (PHAs) treat the catalogue label as ground truth, yet the label is a hard threshold on two \emph{measured} quantities: an asteroid is a PHA when its Earth minimum orbit intersection distance (MOID) is at most \SI{0.05}{AU} and its absolute magnitude $H$ is at most 22. We make three contributions on the NASA/JPL Small-Body Database (\num{932337} usable objects, 0.22\% PHAs). (i)~\emph{Orbit-Uncertainty Label Stability} (OULS): using each object's own catalogued $1\sigma$ orbital uncertainties, a vectorised MOID solver (median error \SI{1.3e-4}{AU} against JPL, 99.90\% agreement on the PHA side of the boundary) and \num{256}-sample Monte-Carlo re-sampling, we estimate $p_\text{PHA}$, the probability that the label survives the measurement uncertainty. \num{1880} labels are \emph{fragile} ($0.05<p_\text{PHA}<0.95$), including 362 of the \num{2066} catalogued PHAs (17.5\%), and all 56 catalogue entries that contradict the PHA rule lie within 0.3~mag of the $H=22$ boundary. (ii)~\emph{Mondrian conformal triage}: a class-conditional split-conformal layer turns a gradient-boosting score into HAZARDOUS, SAFE or FOLLOW-UP decisions with a finite-sample bound on missed PHAs. At $\alpha=0.01$ the empirical miss rate is 0.05\%--1.0\% over five seeds. Training on OULS soft labels concentrates the FOLLOW-UP set on fragile objects ($37.7\times$ enrichment, versus $12.3\times$ with hard labels). (iii)~\emph{Leakage-aware evaluation}: removing the two label-defining features drops PR-AUC from 0.998 to 0.31, so most of the near-perfect accuracy reported for this dataset comes from re-learning the definition. The research engine is deployed as a PHP/Angular/Python system with decoupled and combined CI/CD pipelines, Docker Compose, AWS EC2 and Ansible, and every number in this paper can be regenerated from the public repository.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Potentially hazardous asteroids, minimum orbit intersection distance, label noise, uncertainty quantification, conformal prediction, gradient boosting, MLOps, DevOps, reproducible research.
+\end{IEEEkeywords}
+
+% -----------------------------------------------------------------------------
+\section{Introduction}
+\IEEEPARstart{P}{lanetary} defence relies on prioritising follow-up observations of near-Earth objects. The Minor Planet Center and NASA's Center for Near-Earth Object Studies flag an asteroid as \emph{potentially hazardous} when its Earth MOID is $\le\SI{0.05}{AU}$ and its absolute magnitude satisfies $H\le22$, which corresponds to a diameter of roughly \SI{140}{m} or more. Public catalogues derived from the JPL Small-Body Database (SBDB) have become a popular benchmark for machine learning. Recent work includes graph neural networks (GNNs) on $k$-nearest-neighbour graphs of orbits~\cite{boukar2025}, resampling studies~\cite{chandra2025}, and explainable multi-model pipelines~\cite{mondal2025}.
+
+These studies share two blind spots. First, the input features usually include MOID and $H$ themselves. The classifier is then asked to recover a two-feature threshold rule, and near-perfect scores say little about orbital understanding. Second, the label is treated as exact. MOID is computed from orbital elements that carry measurement uncertainty, and $H$ is a photometric estimate with systematic catalogue offsets of up to 0.4--0.5~mag~\cite{pravec2012}. Near the decision boundary the label itself is uncertain, but no ML study of this dataset we could find quantifies how uncertain it is. None of them uses the per-object uncertainty columns (\texttt{sigma\_e}, \texttt{sigma\_q}, \texttt{sigma\_i}, \texttt{sigma\_om}, \texttt{sigma\_w}) that ship with the data.
+
+This paper addresses both gaps and makes the result usable in practice:
+\begin{itemize}
+\item \textbf{OULS.} A per-object label-stability probability obtained by Monte-Carlo propagation of the catalogued orbit uncertainty through our own MOID solver, plus an explicit $H$ uncertainty model.
+\item \textbf{Uncertainty-aware learning and conformal triage.} Soft-label training on $p_\text{PHA}$ and a Mondrian conformal layer that bounds the probability of calling a true PHA SAFE, with an explicit FOLLOW-UP outcome.
+\item \textbf{Leakage-aware benchmarking.} Every model is evaluated with and without MOID and $H$.
+\item \textbf{A reproducible deployment.} A PHP REST API, an Angular client and a Python inference microservice, delivered by independent and combined GitHub Actions pipelines, Docker Compose, AWS EC2 and Ansible (Section~\ref{sec:devops}).
+\end{itemize}
+To our knowledge, and based on the literature search reported in Section~\ref{sec:related}, no previous ML study of PHA classification estimates label stability from catalogued orbit uncertainty or applies conformal prediction. We state this as a search result, not as proof of absence.
+
+% -----------------------------------------------------------------------------
+\section{Related Work}\label{sec:related}
+\textbf{ML for PHA classification.} The base paper~\cite{boukar2025} builds a $k{=}5$ nearest-neighbour graph over orbital and physical features and classifies nodes with three GCN layers and a GAT layer, trained with SMOTE~\cite{chawla2002}. The hazardous-class result is precision 0.24, recall 0.78, F1 0.37. Chandra~\cite{chandra2025} compares resampling strategies for the same task and notes the strong right skew of orbit uncertainty. Mondal \emph{et al.}~\cite{mondal2025} combine ML, deep learning, explainability and anomaly detection. All three use the catalogue PHA flag as ground truth, and the first two include MOID and $H$ as inputs.
+
+\textbf{MOID and its uncertainty.} Robust MOID computation is a classical problem in celestial mechanics~\cite{wisniowski2013}. Gronchi \emph{et al.}~\cite{gronchi2007} study the uncertainty of the MOID and introduce the idea of ``virtual PHAs''. Our work brings that astronomical idea into the learning problem as soft labels and as a triage signal.
+
+\textbf{Label noise and conformal prediction.} Learning under label noise is surveyed in~\cite{frenay2014}. Conformal prediction~\cite{vovk2005,angelopoulos2021} gives distribution-free, finite-sample coverage. Its Mondrian (class-conditional) variant~\cite{vovk2005} gives per-class guarantees, which suit rare and costly classes. We found no application of either to asteroid hazard classification.
+
+% -----------------------------------------------------------------------------
+\section{Data}
+We use the Kaggle export of the JPL SBDB~\cite{kaggle}, which has \num{958524} objects and 45 columns. After removing rows without a PHA flag, $H$ or MOID, and the four objects with $e\ge1$, \num{932337} objects remain, of which \num{2066} (0.22\%) are PHAs. The base-paper feature set is $\{e,a,q,i,t_p,H,D,p_V,\text{MOID}\}$. Diameter $D$ and albedo $p_V$ are missing for about 86\% of objects and are handled natively by the model. OULS also uses the node longitude $\Omega$, the argument of perihelion $\omega$ and the five $\sigma$ columns. The repository ships a documented 23k-row sample (all PHAs, all fragile objects and a random background) together with the preprocessing script, because the full CSV (\SI{456}{MB}) exceeds GitHub limits.
+
+\textbf{Catalogue consistency.} Applying the PHA rule to the catalogued MOID and $H$ disagrees with the published flag for 56 objects: 19 flagged PHAs with $H\in[22.1,22.3]$, and 37 non-flagged objects with $H\in[21.9,22.0]$ and MOID $<\SI{0.05}{AU}$. Every disagreement lies on the $H$ boundary. This is consistent with $H$ revisions of 0.1--0.3~mag between the moment the flag was assigned and the catalogue snapshot, and it motivates our $H$ uncertainty model.
+
+% -----------------------------------------------------------------------------
+\section{Method}
+
+\subsection{MOID solver}
+For an orbit $(a,e,i,\Omega,\omega)$ and eccentric anomaly $E$, the heliocentric position is $\mathbf r(E)=a(\cos E-e)\,\mathbf P+a\sqrt{1-e^2}\sin E\,\mathbf Q$, where $\mathbf P,\mathbf Q$ are the usual perifocal unit vectors. Earth uses J2000 mean elements~\cite{standish}. The squared distance $d^2(E_1,E_2)$ is evaluated on a $72\times72$ grid. The three best local minima of the profile $\min_{E_2}d^2$ are then refined by nine zoom levels of $9\times9$ grids, and the smallest refined distance is kept. The solver is pure NumPy and vectorised over orbits, at about \num{5000} orbits per second on a laptop CPU. On all \num{30051} objects that can reach the \SI{0.05}{AU} boundary, the median absolute error against JPL's MOID is \SI{1.3e-4}{AU}. The same side of the \SI{0.05}{AU} threshold is reached in 99.90\% of cases (Fig.~\ref{fig:moid}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\columnwidth]{figures/n1_moid_validation.png}
+\caption{Our vectorised MOID solver against the JPL catalogue MOID for \num{30051} objects that can reach the PHA boundary.}
+\label{fig:moid}
+\end{figure}
+
+\subsection{Orbit-Uncertainty Label Stability (OULS)}
+For every object whose perihelion satisfies $q-5\sigma_q<Q_\oplus+\SI{0.30}{AU}$ (objects further out cannot reach MOID $\le\SI{0.05}{AU}$, since MOID $\ge q-Q_\oplus$), we draw $S=256$ samples
+\begin{equation}
+\tilde e,\tilde q,\tilde i,\tilde\Omega,\tilde\omega \sim \mathcal N(\cdot,\sigma_\cdot^2),\qquad \tilde H\sim\mathcal N(H,\sigma_H^2),
+\end{equation}
+clip them to physical ranges, recompute $\widetilde{\text{MOID}}$, and centre the cloud on the catalogued MOID. The catalogue provides no covariances, so the elements are sampled independently. The label-stability probability is
+\begin{equation}
+p_\text{PHA}=\frac1S\sum_{s=1}^S \mathbb 1\big[\widetilde{\text{MOID}}_s\le0.05\ \wedge\ \tilde H_s\le22\big].
+\end{equation}
+The catalogue gives no $\sigma_H$. We use $\sigma_H=0.3$~mag, following the 0.4--0.5~mag systematic offsets reported in~\cite{pravec2012}, and report sensitivity for $\sigma_H\in\{0,0.1,0.3,0.5\}$. A label is \emph{fragile} if $0.05<p_\text{PHA}<0.95$.
+
+\subsection{Classifier and soft labels}
+We use histogram gradient boosting~\cite{ke2017,sklearn} with balanced class weights and early stopping, in two settings: \emph{full} (the 9 base-paper features) and \emph{leakage-free} (without MOID and $H$). Each setting is trained on hard catalogue labels and on OULS soft labels. Soft labels use the duplication trick: a fragile row appears once as positive with weight $p_\text{PHA}$ and once as negative with weight $1-p_\text{PHA}$.
+
+\subsection{Mondrian conformal triage}
+Data are split 60/20/20 (train/calibration/test) with stratification, for five seeds. Let $s(x)$ be the model's hazard score. The class-conditional nonconformity scores are $1-s(x)$ for PHAs and $s(x)$ for non-PHAs. The calibration quantiles $\hat q_H$ (level $\lceil(n_H+1)(1-\alpha_H)\rceil/n_H$ over calibration PHAs) and $\hat q_S$ (with $\alpha_S=0.01$ over calibration non-PHAs) define the prediction set $\Gamma(x)\subseteq\{H,S\}$. The decision is HAZARDOUS if $\Gamma=\{H\}$, SAFE if $\Gamma=\{S\}$, and FOLLOW-UP otherwise. Exchangeability gives $\Pr[H\notin\Gamma(X)\mid Y{=}H]\le\alpha_H$~\cite{vovk2005,angelopoulos2021}, so the probability that a true PHA is called SAFE is at most $\alpha_H$.
+
+% -----------------------------------------------------------------------------
+\section{Results}
+
+\subsection{How fragile are PHA labels?}
+Table~\ref{tab:sens} and Fig.~\ref{fig:map} summarise OULS. Orbit uncertainty alone ($\sigma_H=0$) already makes \num{1155} labels fragile. Most of these are short-arc objects with large $\sigma$ values, some of which reach several degrees. With $\sigma_H=0.3$, \num{1880} labels are fragile, including 362 of the \num{2066} catalogued PHAs. The expected number of PHAs, $\sum p_\text{PHA}\approx2239$, exceeds the catalogue count by 8\%. The catalogue therefore \emph{under-counts} probable PHAs: many objects just outside the boundary have a substantial chance of being inside it.
+
+\begin{table}[t]
+\centering
+\caption{Label stability versus the assumed $H$ uncertainty.}
+\label{tab:sens}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+$\sigma_H$ (mag) & 0 & 0.1 & 0.3 & 0.5\\
+\midrule
+Fragile labels (all) & 1155 & 1375 & 1880 & 2368\\
+\quad among catalogue PHAs & 23 & 139 & 362 & 579\\
+Catalogue PHA with $p_\text{PHA}<0.5$ & 26 & 44 & 46 & 53\\
+Non-PHA with $p_\text{PHA}\ge0.5$ & 37 & 19 & 24 & 22\\
+Expected PHA count $\sum p_\text{PHA}$ & 2259 & 2225 & 2239 & 2256\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/n1_label_stability_map.png}
+\caption{OULS probability around the PHA boundary (MOID--$H$ plane, $\sigma_H=0.3$). Labels are fragile in a band around both thresholds.}
+\label{fig:map}
+\end{figure}
+
+\subsection{Leakage}
+With MOID and $H$ as inputs, the boosting model reaches PR-AUC $0.9975\pm0.0021$ (Table~\ref{tab:main}). The Random Forest in our base-paper reproduction reaches 0.9997, far above the GNN. This reflects the threshold rule, not learned orbital structure. Without the two features, PR-AUC falls to $0.296\pm0.016$ (hard labels) and $0.309\pm0.016$ (soft labels), although ROC-AUC stays at 0.995 (Fig.~\ref{fig:pr}). That leakage-free score is the honest difficulty of the task.
+
+\begin{table*}[t]
+\centering
+\caption{Test-set results, mean $\pm$ std over five seeds ($\approx\num{186468}$ test objects, $\approx413$ PHAs, $\approx376$ fragile). Miss rate $=\Pr[\text{called SAFE}\mid\text{PHA}]$ (bound $\le\alpha_H$). Enrichment $=$ fragile share in FOLLOW-UP divided by fragile share overall.}
+\label{tab:main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llc cccccc@{}}
+\toprule
+Setting & Labels & $\alpha_H$ & PR-AUC & Miss rate & FOLLOW-UP (count) & Missed PHAs & Fragile $\to$ FOLLOW-UP & Enrichment\\
+\midrule
+\multirow{4}{*}{Full (9 features)} & hard & 0.01 & $0.9975\pm0.0021$ & $0.0005\pm0.0011$ & $1493\pm178$ & 0.2 & $0.10\pm0.04$ & $12.3\pm5.8$\\
+ & soft & 0.01 & $0.9938\pm0.0029$ & $0.0039\pm0.0032$ & $1662\pm173$ & 1.6 & $0.35\pm0.22$ & $37.7\pm21.4$\\
+ & hard & 0.05 & $0.9975\pm0.0021$ & $0.0005\pm0.0011$ & $1626\pm154$ & 0.2 & $0.23\pm0.01$ & $26.5\pm3.9$\\
+ & soft & 0.05 & $0.9938\pm0.0029$ & $0.0044\pm0.0040$ & $1851\pm26$ & 1.8 & $0.69\pm0.02$ & $69.7\pm2.8$\\
+\midrule
+\multirow{4}{*}{Leakage-free (7)} & hard & 0.01 & $0.2958\pm0.0155$ & $0.0102\pm0.0086$ & $763\pm164$ & 4.2 & $0.06\pm0.02$ & $14.0\pm3.5$\\
+ & soft & 0.01 & $0.3086\pm0.0158$ & $0.0077\pm0.0040$ & $5412\pm1269$ & 3.2 & $0.47\pm0.03$ & $16.8\pm3.8$\\
+ & hard & 0.05 & $0.2958\pm0.0155$ & $0.0402\pm0.0117$ & $215\pm128$ & 16.6 & $0.02\pm0.02$ & $21.3\pm9.4$\\
+ & soft & 0.05 & $0.3086\pm0.0158$ & $0.0489\pm0.0173$ & $643\pm419$ & 20.2 & $0.12\pm0.07$ & $34.2\pm1.3$\\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{figures/n2_pr_curves.png}
+\caption{Precision--recall curves on the seed-0 test set, with and without the label-defining features.}
+\label{fig:pr}
+\end{figure}
+
+\subsection{Conformal triage}
+The empirical miss rate respects the bound in every configuration: it is at most 0.004 for the full model at $\alpha_H=0.01$ and $0.040$--$0.049$ at $\alpha_H=0.05$ for the leakage-free model. The leakage-free hard model at $\alpha_H=0.01$ averages 0.0102. That is within one standard deviation of $\alpha$, as expected for a guarantee that holds in expectation over the calibration draw with $\approx413$ calibration PHAs. The price of the guarantee is explicit. For the full model, about 0.8--1.0\% of all objects are sent to FOLLOW-UP. Without the leaky features, keeping 99\% coverage costs 763--5412 FOLLOW-UP decisions per \num{186468} objects.
+
+\subsection{Effect of soft labels}
+Soft labels slightly reduce PR-AUC measured against the (partly noisy) hard labels: $-0.004$ for the full model and $+0.013$ for the leakage-free model. They do, however, change \emph{which} objects the triage marks as uncertain. With the full model at $\alpha_H=0.01$, the share of fragile objects routed to FOLLOW-UP rises from 10\% to 35\%. At $\alpha_H=0.05$ it rises from 23\% to 69\%, a $69.7\times$ enrichment over their base rate. The uncertainty the model reports thus matches the physical uncertainty of the label, which is the behaviour an observation-scheduling tool needs. We therefore deploy the soft-label models.
+
+\subsection{Comparison with the base paper}
+Our reproduction of the base-paper GNN on a \num{200000}-object stratified subset reached recall 0.94 but precision 0.016 (PR-AUC 0.136), compared with precision 0.24 and recall 0.78 reported in~\cite{boukar2025}. The full-feature conformal model calls 99.5\% of test PHAs HAZARDOUS at a precision of $0.79\pm0.13$ (hard labels, $\alpha_H=0.01$). The two setups differ (subset size, splits), so this comparison is indicative only. It shows that, once MOID and $H$ are available, a calibrated tree ensemble dominates the graph model, which is why the leakage-free numbers are the meaningful benchmark.
+
+% -----------------------------------------------------------------------------
+\section{System Architecture, DevOps Pipeline \& Reproducibility}\label{sec:devops}
+
+\subsection{Multi-technology architecture}
+The research engine is served by three containers on a user-defined Docker bridge network (Fig.~\ref{fig:arch}):
+\begin{itemize}
+\item \textbf{Angular 22 frontend} (nginx). Catalogue browsing, an asteroid detail page with an on-demand OULS Monte-Carlo, a triage form (full or leakage-free model), and per-user prediction history. nginx serves the bundle and reverse-proxies \texttt{/api} to PHP. The API base URL is injected at runtime (\texttt{env.js}).
+\item \textbf{PHP 8.4 backend} (Apache, Composer). REST API for registration and login (bcrypt and hashed 256-bit bearer tokens), the asteroid catalogue (SQLite, seeded from \texttt{dataset/catalog\_seed.csv}), input validation against physical ranges, persistence of every prediction (``order/result'' records), CORS, and orchestration of the ML service.
+\item \textbf{Python ML microservice} (Flask/gunicorn, internal only). \texttt{/predict} runs boosting and the conformal triage. \texttt{/stability} runs OULS for one orbit with \num{1024} samples.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[node distance=7mm and 9mm, box/.style={draw,rounded corners,align=center,minimum height=10mm,font=\small,fill=white},>=Stealth]
+\node[box] (u) {Browser};
+\node[box,right=of u] (fe) {frontend\\nginx + Angular\\:80};
+\node[box,right=of fe] (be) {backend-php\\Apache + PHP 8.4\\:8080$\to$80};
+\node[box,right=of be] (ml) {ml-service\\Flask + gunicorn\\:5000 (internal)};
+\node[box,below=of be] (db) {SQLite volume\\users, tokens,\\predictions, catalogue};
+\node[box,below=of ml] (m) {OULS models\\(.joblib) + MOID\\solver};
+\draw[->] (u) -- node[above,font=\scriptsize]{HTTP} (fe);
+\draw[->] (fe) -- node[above,font=\scriptsize]{/api proxy} (be);
+\draw[->] (be) -- node[above,font=\scriptsize]{REST} (ml);
+\draw[->] (be) -- (db);
+\draw[->] (ml) -- (m);
+\begin{scope}[on background layer]
+\node[draw,dashed,rounded corners,fit=(fe)(be)(ml)(db)(m),inner sep=4mm,label={[font=\scriptsize]above:Docker bridge network \texttt{asteroid-net} on AWS EC2}] {};
+\end{scope}
+\end{tikzpicture}}
+\caption{Deployed architecture. Only nginx (80) and, optionally, the PHP API are published. The model service is reachable only from PHP.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Continuous integration and delivery}
+The monorepo uses \texttt{main}, \texttt{develop} and \texttt{feature/*} branches, with path-filtered GitHub Actions workflows so that failures stay isolated:
+\begin{enumerate}
+\item \texttt{backend-ci.yml} (\texttt{backend-php/**} only): \texttt{composer validate}, \texttt{composer install}, \texttt{php -l} on every file, PHPStan at level 8, PHPUnit (28 tests, 102 assertions), and archived JUnit and build artefacts.
+\item \texttt{frontend-ci.yml} (\texttt{frontend/**} only): \texttt{npm ci}, ESLint with angular-eslint (including template accessibility rules), TypeScript type-check, Vitest unit tests (15) and a production build.
+\item \texttt{ml-service-ci.yml}: pytest for the inference API and MOID solver (11 tests).
+\item \texttt{integration-e2e.yml}: a combined quality gate. It runs \texttt{docker compose up -d -{}-build -{}-wait} and then 16 end-to-end HTTP tests: frontend serving and SPA fallback, CORS preflight, registration and login, catalogue listing and details, the OULS Monte-Carlo, triage of a known PHA (never SAFE) and of Ceres (SAFE), validation rejection, and persistence and privacy of results. Image publication (semantic tags \texttt{vX.Y.Z}, \texttt{latest}, \texttt{sha-*} to GHCR) and the SSH deployment to EC2 declare \texttt{needs: e2e}, so they cannot run unless every assertion passes.
+\end{enumerate}
+
+\subsection{Containers, cloud and configuration management}
+Each tier has its own multi-stage Dockerfile and \texttt{.dockerignore}, a health check and a non-root runtime where the image allows it. All runtime configuration (ports, CORS origins, ML URL, DB DSN, image version) comes from \texttt{.env}, and \texttt{.env.example} is versioned. The stack starts with \texttt{docker compose up -d -{}-build}. On AWS, an Ubuntu 24.04 EC2 instance (t3.small, \SI{20}{GB} gp3, IMDSv2 required) is bootstrapped by a cloud-init script that installs Docker Engine, the Compose plugin and Ansible. Its security group admits SSH only from the administrator's IP and HTTP/HTTPS from anywhere. Ansible addresses the running containers through the \texttt{community.docker.docker} connection plugin. The playbook \texttt{install\_monitoring.yml} installs and verifies \texttt{htop}, \texttt{curl} and \texttt{net-tools} in both Debian and Alpine images without needing Python inside them. The first run reports \texttt{changed=1} per container and the second \texttt{changed=0}, which shows idempotence.
+
+\subsection{Deployment metrics}
+Table~\ref{tab:ops} lists the operational measurements. The EC2 rows are produced by \texttt{deploy/aws/verify-live.sh} after deployment.
+
+\begin{table}[t]
+\centering
+\caption{Operational measurements.}
+\label{tab:ops}
+\small
+\begin{tabular}{@{}p{0.52\columnwidth}r@{}}
+\toprule
+Quantity & Value\\
+\midrule
+Automated tests (PHP / Angular / ML / E2E) & 28 / 15 / 11 / 16\\
+Model bundle size (full / leakage-free) & \SI{196}{kB} / \SI{161}{kB}\\
+OULS Monte-Carlo, full catalogue (laptop CPU) & \SI{27}{min}\\
+Ansible re-run (idempotence) & changed$=$0 (3/3)\\
+EC2 instance & t3.small, Ubuntu 24.04\\
+EC2 cold build + start & see README\\
+EC2 \texttt{/api/health} median latency & see README\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Reproducing the results}
+\begin{enumerate}
+\item Download the Kaggle CSV~\cite{kaggle} and run \texttt{python research/uncertainty\_conformal.py -{}-data dataset.csv}. This regenerates every table and figure and the deployed model bundles (seeded, deterministic). The \texttt{-{}-quick} flag gives a 3-minute smoke test.
+\item The base-paper reproduction is \texttt{research/asteroid\_code.py}.
+\item \texttt{docker compose up -d -{}-build}, then \texttt{pytest tests/e2e}.
+\end{enumerate}
+
+% -----------------------------------------------------------------------------
+\section{Limitations}
+The SBDB export provides marginal $\sigma$ values without covariances. Independent sampling overstates the MOID spread for strongly correlated elements, so OULS is an upper bound on fragility from orbit uncertainty. $\sigma_H$ is assumed rather than catalogued, and Table~\ref{tab:sens} shows how much the conclusions depend on it. Our Earth model uses mean J2000 elements, not the osculating orbit at each epoch. Conformal guarantees assume exchangeability, which new discoveries (fainter, shorter-arc objects) may violate. Covariance-aware sampling from orbit-determination services such as JPL's SBDB API, and drift-aware recalibration, are natural extensions.
+
+\section{Conclusion}
+The PHA label is a measurement, not a fact. Propagating each asteroid's own catalogued uncertainty shows that about 18\% of catalogued PHAs have fragile labels, and that the catalogue's internal contradictions sit exactly on the $H$ boundary. Combining uncertainty-aware soft labels with Mondrian conformal prediction gives a triage that keeps a distribution-free bound on missed hazards and sends the genuinely ambiguous objects to follow-up. With the label-defining features removed, the honest PR-AUC of the task is about 0.3, which should be the reference point for future work. The full system, from data to deployed web application, is public and rebuilds with one command.
+
+\section*{Acknowledgment}
+The author thanks the DevOps Lab instructors. Data: NASA/JPL Small-Body Database via Kaggle.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

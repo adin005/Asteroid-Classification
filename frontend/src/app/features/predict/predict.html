@@ -1,0 +1,39 @@
+<section class="card">
+  <h1>Hazard triage</h1>
+  <p class="muted">
+    The PHP API validates your input, calls the Python model service, and stores the result in your history.
+    The model is a gradient-boosted classifier trained on <em>uncertainty-aware soft labels</em>. A
+    Mondrian conformal layer turns its score into <strong>HAZARDOUS</strong>, <strong>SAFE</strong> or
+    <strong>FOLLOW-UP</strong>, with a statistical guarantee on missed hazardous asteroids.
+  </p>
+
+  <form (ngSubmit)="submit()" data-testid="predict-form">
+    <fieldset class="modes">
+      <legend>Model</legend>
+      <label class="inline"><input type="radio" name="mode" value="full" [(ngModel)]="mode" /> Full (paper's 9 features)</label>
+      <label class="inline"><input type="radio" name="mode" value="leakage_free" [(ngModel)]="mode" /> Leakage-free (without moid and H)</label>
+    </fieldset>
+    <div class="grid">
+      @for (field of fields; track field.name) {
+        <label [class.disabled]="isDisabled(field.name)">{{ field.label }}
+          <input type="number" step="any" [name]="field.name" [(ngModel)]="values[field.name]"
+                 [disabled]="isDisabled(field.name)" />
+        </label>
+      }
+    </div>
+    @if (asteroidId !== null) { <p class="muted">Linked to catalogue asteroid #{{ asteroidId }}</p> }
+    <button type="submit" [disabled]="loading()">{{ loading() ? 'Classifying…' : 'Run triage' }}</button>
+  </form>
+
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @if (result(); as r) {
+    <section class="result" data-testid="prediction-result">
+      <h2>Decision: <app-status-badge [status]="r.decision" /></h2>
+      <p>Hazard score {{ r.hazardous_score | number: '1.4-4' }} · conformal set {{ '{' + r.prediction_set.join(', ') + '}' }}
+        · model {{ r.mode }} ({{ r.model_version }})</p>
+      @if (r.guarantee) { <p>{{ r.guarantee }}</p> }
+      <p class="muted">Saved as prediction #{{ r.id }}. {{ r.disclaimer }}</p>
+    </section>
+  }
+</section>
